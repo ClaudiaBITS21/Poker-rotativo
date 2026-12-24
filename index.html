@@ -1404,14 +1404,14 @@ function vKO(g,c,ts){
   const standing=Object.keys(c.place).sort((a,b)=>c.place[a]-c.place[b]);
   const chips=c.alive.slice().sort((a,b)=>pname(a).localeCompare(pname(b),'es')).map(id=>{
     const armed=ui.armed==='ko-'+id;
-    return `<button class="kochip ${armed?'armed':''}" data-act="ko" data-pid="${id}" ${on&&!winner?'':'disabled'}>${avatar(id,26)}<span>${armed?'¿Afuera? tocá de nuevo':esc(pname(id))}</span>${isUna(g)&&!armed?(c.parts[id]?.rq?'<span class="rqtag used" title="Ya usó su recompra">R✓ usada</span>':'<span class="rqtag free" title="Todavía tiene la recompra">R</span>'):''}</button>`;
+    return `<button class="kochip ${armed?'armed':''}" data-act="koChip" data-pid="${id}" ${on&&!winner?'':'disabled'}>${avatar(id,26)}<span>${armed?'¿Afuera? tocá de nuevo':esc(pname(id))}</span>${isUna(g)&&!armed?(c.parts[id]?.rq?'<span class="rqtag used" title="Ya usó su recompra">R✓ usada</span>':'<span class="rqtag free" title="Todavía tiene la recompra">R</span>'):''}</button>`;
   }).join('');
   return `<section class="card" data-suit="♠">
     <div class="row spread"><h2>Eliminaciones</h2><span class="badge gold">Quedan ${c.alive.length} de ${n}</span></div>
     ${closed?'':vAviso(g,c)}
     ${closed?'':!on?`<p class="muted small" style="margin:0">Se habilita ${isLibre(g)?'cuando se cierra el rebuy (al terminar '+rbHasta(g)+')':'cuando arranca el reloj'}.</p>`
       :winner?`<div class="donemsg">🏆 Ganó ${esc(pname(winner))}. Revisá el resultado y cerrá la partida.</div>`
-      :`<p class="muted small" style="margin:0">Tocá dos veces a quien queda afuera. El primero en caer queda ${n}º.</p>`}
+      :`<p class="muted small" style="margin:0">${isUna(g)?'Primer toque: usó la recompra (R✓). Después, dos toques más para dejarlo afuera.':'Tocá dos veces a quien queda afuera.'} El primero en caer queda ${n}º.</p>`}
     ${winner?'':`<div class="kolist">${chips}</div>`}
     ${closed||winner?'':vMover(g,c)}
     ${standing.length?`<ol class="kos">${standing.map(id=>`<li class="${c.place[id]<=T(g.type).pts.length?'pod':''}"><b class="num">${c.place[id]}º</b>${avatar(id,26)}<span class="nm">${esc(pname(id))}</span>${c.place[id]===1?'<span class="small muted">ganador</span>':closed?'':`<button class="btn undo" data-act="unko" data-pid="${id}" title="Vuelve a estar en juego">↩ Volver</button>`}</li>`).join('')}</ol>`:''}
@@ -2304,6 +2304,13 @@ const ACT={
     const [gid,g]=currentGame();const cur=g.parts?.[d.pid]?.st;
     if((d.v==='no'||cur===d.v)&&(cur==='juega'||cur==='come')&&!g.parts[d.pid].ko&&canKO(g,tstate(g))&&confirm(pname(d.pid)+' está jugando. ¿Quedó afuera del torneo?\n\nAceptar: queda eliminado con su puesto.\nCancelar: lo saco de la lista porque no vino.')){ui.armed='ko-'+d.pid;ACT.ko(d);return}
     Store.update('games',gid,{parts:{[d.pid]:{st:cur===d.v?'':d.v}}})},
+  // En la lista de eliminaciones de una partida con una recompra: el primer toque marca la recompra,
+  // y recién con la recompra usada los toques siguientes lo eliminan (con confirmación)
+  koChip:d=>{
+    const [gid,g]=currentGame();
+    if(isUna(g)&&!g.parts?.[d.pid]?.rq){ui.armed=null;Store.update('games',gid,{parts:{[d.pid]:{rq:true}}});return}
+    ACT.ko(d);
+  },
   ko:d=>{
     if(ui.armed!=='ko-'+d.pid){arm('ko-'+d.pid);return}ui.armed=null;
     const [gid,g]=currentGame(),g2=structuredClone(g);g2.parts[d.pid].ko=Date.now();
