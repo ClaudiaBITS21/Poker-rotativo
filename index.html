@@ -456,6 +456,8 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .proj .ladder{grid-column:1/-1;padding-inline:calc(1*var(--pw))}
 .proj{touch-action:manipulation;user-select:none;-webkit-user-select:none}
 .proj .clock{cursor:pointer}
+.proj .pplayers li.tap{cursor:pointer;border-radius:8px}
+.proj .pplayers li.armed{background:var(--red);color:#fff;padding-inline:.3em}
 .proj .plvl{all:unset;cursor:pointer;color:inherit}
 .proj .plvl .caret{font-size:.7em;opacity:.7}
 .proj .pmoney{display:flex;flex-direction:column;align-items:stretch;gap:calc(1.6*var(--pw));margin-top:calc(.6*var(--pw));padding-top:calc(1*var(--pw));border-top:1px solid rgba(222,173,110,.3)}
@@ -1528,7 +1530,7 @@ function vPlayersBig(g,c,players,tag){
   // con varias mesas no hay lugar: la recompra se muestra como R (libre) / R✓ (usada), los rebuys solo con el número
   const tg=!dos&&!players.some(x=>x.p.ko)?tag:x=>isLibre(g)?(x.p.rb?`<span class="ptag used num">${x.p.rb}</span>`:''):(x.p.rq?'<span class="ptag used">R✓</span>':'<span class="ptag free">R</span>');
   const li=x=>x.p.ko?`<li class="ko"><b class="num">${x.pl}º</b><span class="nm">${esc(x.name)}</span></li>`
-    :`<li>${avatar(x.id,28)}<span class="nm">${esc(x.name)}</span>${x.pl===1?'<span class="ptag used" style="background:var(--gold);color:var(--ink)">🏆 1º</span>':tg(x)}</li>`;
+    :`<li ${g.status!=='closed'&&x.pl!==1?`class="tap ${ui.armed==='ko-'+x.id?'armed':''}" data-act="koChip" data-pid="${x.id}"`:''}>${avatar(x.id,28)}<span class="nm">${ui.armed==='ko-'+x.id?'¿Afuera?':esc(x.name)}</span>${x.pl===1?'<span class="ptag used" style="background:var(--gold);color:var(--ink)">🏆 1º</span>':tg(x)}</li>`;
   // los que siguen, ordenados por cantidad de rebuys (más arriba el que más hizo)
   const nrb=x=>isLibre(g)?(x.p.rb||0):(x.p.rq?1:0);
   const ul=(xs,one)=>{const vivos=xs.filter(x=>!x.p.ko).sort((a,b)=>nrb(b)-nrb(a)),kos=xs.filter(x=>x.p.ko).sort((a,b)=>a.pl-b.pl);
@@ -2307,8 +2309,10 @@ const ACT={
   // En la lista de eliminaciones de una partida con una recompra: el primer toque marca la recompra,
   // y recién con la recompra usada los toques siguientes lo eliminan (con confirmación)
   koChip:d=>{
-    const [gid,g]=currentGame();
-    if(isUna(g)&&!g.parts?.[d.pid]?.rq){ui.armed=null;Store.update('games',gid,{parts:{[d.pid]:{rq:true}}});return}
+    const [gid,g]=currentGame();if(!g||g.status==='closed')return;
+    // (también desde la pantalla proyectada, tocando el nombre)
+    if(isUna(g)&&!g.parts?.[d.pid]?.rq){ui.armed=null;if(!canFinish(g))return;Store.update('games',gid,{parts:{[d.pid]:{rq:true}}});return}
+    if(!canKO(g,tstate(g)))return;
     ACT.ko(d);
   },
   ko:d=>{
