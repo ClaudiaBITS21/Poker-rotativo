@@ -261,6 +261,7 @@ table:not(.mas) .x{display:none}
 .mover[open]{gap:10px}
 .mover summary{cursor:pointer;font-weight:700;font-size:15px}
 .mover>*:not(summary){margin-top:10px}
+.paglist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px;max-height:50vh;overflow:auto}
 .mvcols{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:8px}
 .mvcol{display:flex;flex-direction:column;gap:4px;border:1px dashed transparent;border-radius:10px;padding:4px}
 .mvcol.drop{border-color:var(--gold-2);background:var(--gold-soft)}
@@ -737,7 +738,7 @@ const FB={
     if(this.regUnsub){this.regUnsub.forEach(f=>f());this.regUnsub=null}
     S.regalos={};S.regpart={};ui.rpReady=false;
     if(!this.dataOn)return;
-    const m=this.m,put=k=>snap=>{S[k]=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));if(k==="regpart")ui.rpReady=true;render()};
+    const m=this.m,put=k=>snap=>{S[k]=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));if(k==="regpart")ui.rpReady=true;if(k==="regalos")ui.rgReady=true;render()};
     if(puedeCumples())this.regUnsub=[m.onSnapshot(m.collection(this.db,'regalos'),put('regalos'),()=>{}),m.onSnapshot(m.collection(this.db,'regpart'),put('regpart'),()=>{})];
     else if(ui.session)this.regUnsub=[m.onSnapshot(m.query(m.collection(this.db,'regpart'),m.where('pid','==',ui.session)),put('regpart'),()=>{})];
   },
@@ -789,7 +790,10 @@ const isOwner=()=>isFB()&&!!(ui.fbEmail===OWNER||ui.session===OWNER_PID);
 // En Firebase solo los administradores editan todo; cada jugador, su asistencia y su ficha (las reglas lo hacen cumplir).
 const ADMIN_PIDS=['pmuhuxmb6f8rh','pmuhv51jbc5kd','pmuhv64b614dy']; // Firu (Claudia), Coco y Mosca: administradores entrando con su PIN
 const CUMPLE_PIDS=['pmuhuxmb6f8rh','pmuhv51jbc5kd']; // Firu (Claudia) y Coco: solapa Cumpleaños y regalos
-const puedeCumples=()=>isFB()?!!((ui.session&&CUMPLE_PIDS.includes(ui.session))||ui.fbEmail===OWNER):!!(me()&&CUMPLE_PIDS.includes(me()));
+const COCO='pmuhv51jbc5kd'; // los cumpleaños los organiza Coco
+const puedeCumples=()=>isFB()?!!(ui.session===COCO||ui.fbEmail===OWNER):me()===COCO;
+// Pagadores fijos de todos los cumpleaños (los elige Coco una vez; se pueden cambiar en 🎂)
+const pagadoresFijos=()=>(S.regalos._cfg?.payers||[]).filter(id=>S.players[id]);
 const esAdminPid=id=>ADMIN_PIDS.includes(id)||(ui.adminPids||[]).includes(id);
 const isAdmin=()=>!isFB()||!!(ui.fbEmail&&(ui.fbEmail===OWNER||(ui.admins||[]).includes(ui.fbEmail)))||!!(ui.session&&(ADMIN_PIDS.includes(ui.session)||(ui.adminPids||[]).includes(ui.session)));
 
@@ -945,8 +949,8 @@ function giftPending(){
 function misRegalos(){
   const m=me();if(!m)return [];
   return Object.values(S.regpart).filter(x=>x.pid===m&&x.in).map(x=>{
-    const i=x.rid.lastIndexOf('_'),cid=x.rid.slice(0,i),p=S.players[cid]||ui.allPlayers?.[cid];if(!p||!p.bday)return null;
-    const [mm,dd]=p.bday.split('-').map(Number),d=new Date(+x.rid.slice(i+1),mm-1,dd);
+    const i=x.rid.lastIndexOf('_'),cid=x.rid.slice(0,i),p=S.players[cid]||ui.allPlayers?.[cid];if(!p||!(x.date||p.bday))return null;
+    const [mm,dd]=p.bday?p.bday.split('-').map(Number):[1,1],d=x.date?parseYmd(x.date):new Date(+x.rid.slice(i+1),mm-1,dd);
     const diff=Math.round((d-parseYmd(today()))/864e5);if(diff<-30||diff>GIFT_DAYS)return null;
     return {x,p,d,diff};
   }).filter(Boolean).sort((a,b)=>a.d-b.d);
@@ -977,26 +981,19 @@ function renderPay(w){
 }
 function renderGift(w){
   if(renderPay(w))return true;
-  const list=giftPending();if(!list.length)return false;
-  const cu=g=>g.days===0?'hoy':g.days===1?'mañana':'el '+g.date.getDate()+' de '+MESES[g.date.getMonth()]+' (en '+g.days+' días)';
-  const rids=list.map(g=>g.rid).join(',');
-  const g=list[0];
-  w.innerHTML=`<div class="modal"><section class="card" data-suit="♥" role="dialog" aria-modal="true" aria-label="Regalos de cumpleaños">
-    ${list.length===1
-      ?`<h2>🎁 Regalo para ${esc(pname(g.id))}</h2>
-    <div class="avprev">${avatar(g.id,64)}<div>${esc(pname(g.id))} cumple ${cu(g)}. ¿Querés participar del regalo?<div class="small muted" style="margin-top:4px">${esc(pname(g.id))} no ve este aviso. El monto que te toca lo vas a ver en Inicio cuando se defina.</div></div></div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px">
-      <button class="btn pri" data-act="giftYes" data-rid="${g.rid}">Sí, participo</button>
-      <button class="btn" data-act="giftNo" data-rid="${g.rid}">No esta vez</button>`
-      :`<h2>🎁 Regalos de cumpleaños</h2>
-    <p style="margin:0">Hay ${list.length} cumpleaños en las próximas 3 semanas. Elegí en cuáles participás:</p>
-    <div class="giftlist">${list.map(g=>`<div class="giftrow bd"><div class="gw">${avatar(g.id,36)}<div><b>${esc(pname(g.id))}</b><div class="small muted">cumple ${cu(g)}</div></div></div>
-      <div class="row" style="gap:6px"><button class="btn pri" data-act="giftYes" data-rid="${g.rid}">Sí</button><button class="btn" data-act="giftNo" data-rid="${g.rid}">No</button></div></div>`).join('')}</div>
-    <p class="small muted" style="margin:0">Los cumpleañeros no ven este aviso. El monto que te toca lo vas a ver en Inicio cuando se defina.</p>
-    <div class="row" style="gap:8px">`}
-      <button class="btn" style="color:var(--muted)" data-act="giftLater" data-rid="${rids}">Después</button>
-    </div></section></div>`;
-  return true;
+  // La primera vez que entra Coco: elegir los pagadores fijos de los cumpleaños
+  if(me()===COCO&&puedeCumples()&&(!isFB()||ui.rgReady)&&!S.regalos._cfg?.payers&&!ui.cfgLater){w.innerHTML=`<div class="modal"><section class="card" data-suit="♥" role="dialog" aria-modal="true" aria-label="Pagadores de los cumpleaños">${vPagadores(true)}</section></div>`;return true}
+  return false;
+}
+// Elegir los pagadores fijos (pantalla inicial de Coco y "Cambiar" en 🎂)
+function vPagadores(inicial){
+  const sel=ui.pagSel||new Set(pagadoresFijos()),act=sortedPlayers().filter(([,p])=>p.active!==false);
+  return `<h2>${inicial?'Definí los 12 pagadores del cumpleaños':'Pagadores fijos'}</h2>
+    <p style="margin:0">Elegí quiénes ponen siempre para los cumpleaños. Quedan fijos para todos los que crees; en cada uno podés sumar a otros.</p>
+    <div class="paglist">${act.map(([id,p])=>`<label class="chk"><input type="checkbox" data-chg="pagSel" data-pid="${id}" ${sel.has(id)?'checked':''}>${avatar(id,22)}<span>${esc(p.name)}</span></label>`).join('')}</div>
+    <div class="row" style="gap:8px;align-items:center"><button class="btn pri" data-act="pagSave" ${sel.size?'':'disabled'}>Guardar</button>
+      <span class="small ${sel.size===12?'':'muted'}"><b>${sel.size}</b> de 12 elegidos</span>
+      ${inicial?'<button class="btn" style="color:var(--muted)" data-act="pagLater">Después</button>':'<button class="btn" data-act="pagCancel">Cancelar</button>'}</div>`;
 }
 // Tarjeta en Inicio con los regalos en los que estás anotado y cuánto te toca
 function vMisRegalos(){
@@ -1834,36 +1831,47 @@ function vStats(){
 
 // Solapa Cumpleaños (solo Firu y Coco): próximos cumples y el regalo de cada uno
 function vCumples(){
-  if(!puedeCumples())return `<section class="card"><p class="empty">Esta solapa es solo para quienes organizan los regalos.</p></section>`;
-  const act=sortedPlayers().filter(([,p])=>p.active!==false);
-  const con=act.filter(([,p])=>p.bday).map(([id,p])=>({id,p,...nextBday(p.bday)})).sort((a,b)=>a.days-b.days);
-  const sin=act.filter(([,p])=>!p.bday);
-  const card=x=>{
-    const rid=x.id+'_'+x.date.getFullYear(),r=S.regalos[rid]||{},parts=partsOf(rid),open=ui.regOpen===rid;
-    const inn=Object.entries(parts).filter(([,v])=>v.in),asig=inn.reduce((a,[,v])=>a+(+v.amt||0),0),pag=inn.filter(([,v])=>v.paid).reduce((a,[,v])=>a+(+v.amt||0),0);
-    const edad=x.p.byear?` · cumple ${x.date.getFullYear()-x.p.byear}`:'';
-    const cuando=x.days===0?'¡hoy!':x.days===1?'mañana':`en ${x.days} días`;
-    const resp=Object.values(parts).filter(v=>v.resp),si=resp.filter(v=>v.in).length;
-    const resumen=(resp.length?`${si} dijeron sí · ${resp.length-si} no · `:'')+(r.monto?`${money(r.monto)} · ${inn.length} ponen · pagado ${money(pag)}${pag<r.monto?' · falta '+money(r.monto-pag):' ✓'}`:'Sin monto cargado');
-    let body='';
-    if(open){
-      body=`<div class="fields" style="margin-top:8px"><label><span class="label">Gasto del regalo</span><input type="text" inputmode="numeric" class="money" id="rg-m-${rid}" data-chg="regMonto" data-rid="${rid}" value="${moneyIn(r.monto)}" placeholder="$ 0"></label></div>
-        <div class="row"><button class="btn" data-act="regSplit" data-rid="${rid}" ${r.monto&&inn.length?'':'disabled'}>Dividir en partes iguales</button><span class="small muted">Asignado ${money(asig)} de ${money(r.monto||0)}</span></div>
-        <div class="reglist">${act.filter(([id])=>id!==x.id).map(([id,p])=>{const v=parts[id]||{};return `<div class="regrow ${v.in?'':'out'}">
-          <label class="chk"><input type="checkbox" data-chg="regIn" data-rid="${rid}" data-pid="${id}" ${v.in?'checked':''}>${avatar(id,22)}<span>${esc(p.name)} <i class="resp ${v.resp?(v.in?'si':'no'):''}">${v.resp?(v.in?'dijo sí':'dijo no'):'sin responder'}</i>${v.in&&v.pay&&!v.paid?` <i class="resp pay">${v.pay==='mp'?'pagó por MP':'paga en el partido'}</i>`:''}</span></label>
-          ${v.in?`<input type="text" inputmode="numeric" class="money" id="rg-a-${rid}-${id}" data-chg="regAmt" data-rid="${rid}" data-pid="${id}" value="${moneyIn(v.amt)}" placeholder="$ 0">
-          <button class="btn ${v.paid?'paid':''}" data-act="regPaid" data-rid="${rid}" data-pid="${id}" aria-pressed="${!!v.paid}">${v.paid?'Pagó ✓':'Debe'}</button>`:'<span></span><span></span>'}
-        </div>`}).join('')}</div>`;
-    }
-    return `<div class="cumple"><button class="cumhead" data-act="regOpen" data-rid="${rid}">${avatar(x.id,40)}<span><b>${esc(x.p.name)}</b><span class="small muted" style="display:block">🎂 ${fmtBday(x.p.bday)} · ${cuando}${edad}</span><span class="small" style="display:block">${resumen}</span></span><span class="small muted">${open?'Cerrar':'Regalo ›'}</span></button>${body}</div>`;
+  if(!puedeCumples())return `<section class="card"><p class="empty">Esta solapa es solo para quien organiza los regalos.</p></section>`;
+  const fijos=pagadoresFijos(),act=sortedPlayers().filter(([,p])=>p.active!==false);
+  const lista=Object.entries(S.regalos).filter(([id,r])=>!id.startsWith('_')&&r.date)
+    .map(([rid,r])=>({rid,r,d:parseYmd(r.date)})).sort((a,b)=>{const t=parseYmd(today()),fa=a.d<t,fb=b.d<t;return fa-fb||(fa?b.d-a.d:a.d-b.d)});
+  const pag=ui.pagEdit?`<div class="cumple" style="padding:12px">${vPagadores(false)}</div>`
+    :`<div class="row spread"><span><b>Pagadores fijos (${fijos.length}):</b> ${fijos.length?fijos.map(pname).map(esc).join(', '):'todavía no elegiste'}</span><button class="btn mini" data-act="pagEdit">Cambiar</button></div>`;
+  const card=({rid,r,d})=>{
+    const parts=partsOf(rid),pg=Object.entries(parts).filter(([,v])=>v.in),pagado=pg.filter(([,v])=>v.paid).reduce((a,[,v])=>a+(+v.amt||0),0);
+    const open=ui.regOpen===rid,cid=r.pid,dias=Math.round((d-parseYmd(today()))/864e5);
+    const cuando=dias===0?'¡hoy!':dias===1?'mañana':dias>0?`en ${dias} días`:'ya pasó';
+    return `<div class="cumple"><button class="cumhead" data-act="regOpen" data-rid="${rid}">${avatar(cid,40)}<span><b>${esc(pname(cid))}</b><span class="small muted" style="display:block">🎂 ${d.getDate()} ${MESES[d.getMonth()]} · ${cuando}</span>
+      <span class="small" style="display:block">${r.monto?`${money(r.monto)} · ${pg.length} pagan ${pg.length?money(r.monto/pg.length)+' c/u':''} · pagado ${money(pagado)}${pagado<r.monto?' · falta '+money(r.monto-pagado):' ✓'}`:'Sin monto'}</span></span><span class="small muted">${open?'Cerrar':'Ver ›'}</span></button>
+      ${open?`<div class="reglist">${pg.map(([id,v])=>`<div class="regrow"><span class="chk">${avatar(id,22)}<span>${esc(pname(id))}${v.pay&&!v.paid?` <i class="resp pay">${v.pay==='mp'?'pagó por MP':'paga en el partido'}</i>`:''}</span></span><span class="num">${money(v.amt)}</span>
+        <button class="btn ${v.paid?'paid':''}" data-act="regPaid" data-rid="${rid}" data-pid="${id}" aria-pressed="${!!v.paid}">${v.paid?'Pagó ✓':'Debe'}</button></div>`).join('')}</div>
+        <div class="row" style="gap:8px"><button class="btn" data-act="cumEdit" data-rid="${rid}">Editar</button><button class="btn danger ${ui.armed==='cumDel-'+rid?'armed':''}" data-act="cumDel" data-rid="${rid}">${ui.armed==='cumDel-'+rid?'¿Borrar? Tocá de nuevo':'Borrar'}</button></div>`:''}
+    </div>`;
   };
-  return `<section class="card" data-suit="♥"><h2>Cumpleaños</h2>
-    <p class="small muted" style="margin:0">Ordenados por el más próximo. Tocá uno para cargar el regalo: cuánto sale, quiénes ponen, cuánto cada uno y quién ya pagó.</p>
+  return `<section class="card" data-suit="♥"><div class="row spread"><h2>Cumpleaños</h2>${ui.cumForm?'':'<button class="btn pri" data-act="cumNew">＋ Nuevo cumpleaños</button>'}</div>
+    ${ui.cumForm?vCumForm():''}
+    ${pag}
     <div class="fields"><label><span class="label">Alias de Mercado Pago para los regalos</span><input type="text" id="rg-alias" data-chg="regAlias" value="${esc(mpAlias())}" placeholder="ej. coco.regalos.mp" autocapitalize="none" autocomplete="off" spellcheck="false"></label></div>
-    <p class="small muted" style="margin:0">Cuando le asignás el monto a alguien, le aparece un aviso con lo que le toca, este alias y dos opciones: "Ya pagué por MP" o "Pago en el partido".</p>
-    ${con.length?`<div class="cumples">${con.map(card).join('')}</div>`:'<p class="empty">Todavía nadie tiene el cumpleaños cargado.</p>'}
-    ${sin.length?`<p class="small muted" style="margin:0"><b>Sin fecha:</b> ${sin.map(([,p])=>esc(p.name)).join(', ')}. Se carga en Jugadores → Editar.</p>`:''}
+    <p class="small muted" style="margin:0">A cada pagador le aparece un aviso con lo que le toca, este alias y dos opciones: "Ya pagué por MP" o "Pago en el partido".</p>
+    ${lista.length?`<div class="cumples">${lista.map(card).join('')}</div>`:'<p class="empty">Todavía no creaste ningún cumpleaños.</p>'}
   </section>`;
+}
+// Formulario de cumpleaños (nuevo o editar): cumpleañero, fecha, adicionales y monto total
+function vCumForm(){
+  const f=ui.cumForm,fijos=pagadoresFijos(),act=sortedPlayers().filter(([,p])=>p.active!==false);
+  const pagan=[...new Set([...fijos,...f.extra])].filter(id=>id!==f.pid),cu=pagan.length&&f.monto?f.monto/pagan.length:0;
+  return `<div class="cumple" style="padding:12px;display:flex;flex-direction:column;gap:10px">
+    <h3 style="margin:0">${f.rid?'Editar cumpleaños':'Nuevo cumpleaños'}</h3>
+    <div class="fields">
+      <label><span class="label">Cumpleañero</span><select id="cf-pid" data-chg="cumF" data-k="pid" ${f.rid?'disabled':''}><option value="">—</option>${act.map(([id,p])=>`<option value="${id}" ${f.pid===id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label><span class="label">Fecha del cumpleaños</span><input type="date" id="cf-date" data-chg="cumF" data-k="date" value="${esc(f.date||'')}"></label>
+      <label><span class="label">Monto total del regalo</span><input type="text" inputmode="numeric" class="money" id="cf-monto" data-chg="cumF" data-k="monto" value="${moneyIn(f.monto)}" placeholder="$ 0"></label>
+    </div>
+    <div><div class="label">Pagadores adicionales (además de los ${fijos.length} fijos)</div>
+      <div class="paglist">${act.filter(([id])=>!fijos.includes(id)&&id!==f.pid).map(([id,p])=>`<label class="chk"><input type="checkbox" data-chg="cumX" data-pid="${id}" ${f.extra.includes(id)?'checked':''}>${avatar(id,22)}<span>${esc(p.name)}</span></label>`).join('')||'<span class="small muted">Todos los jugadores ya son pagadores fijos.</span>'}</div></div>
+    <p style="margin:0"><b>${pagan.length}</b> pagadores${f.pid&&fijos.includes(f.pid)?` (${esc(pname(f.pid))} no paga su propio regalo)`:''}${cu?` · <b>${money(cu)}</b> cada uno`:''}</p>
+    <div class="row" style="gap:8px"><button class="btn pri" data-act="cumSave" ${f.pid&&f.date&&pagan.length?'':'disabled'}>${f.rid?'Guardar cambios':'Crear cumpleaños'}</button><button class="btn" data-act="cumCancel">Cancelar</button></div>
+  </div>`;
 }
 
 // Partido vigente: el que tiene el reloj andando, si no uno ya empezado, si no el de hoy (solo de ayer en adelante,
@@ -2423,6 +2431,26 @@ const ACT={
   tourNewToggle:()=>{if(ui.tourNewOpen&&ui.tkeys)delete ui.tkeys._new;if(ui.tourNewOpen)clearDrafts(document.querySelector('form[data-form="tourNew"]'));ui.tourNewOpen=!ui.tourNewOpen;render()},
   copyLink:d=>{try{navigator.clipboard.writeText(d.v).then(()=>{ui.moveMsg=null;alert('Link copiado: '+d.v)})}catch{prompt('Copiá el link:',d.v)}},
   tourReask:d=>{if(ui.armed!=='reask-'+d.v){arm('reask-'+d.v);return}ui.armed=null;const t=(ui.tours||{})[d.v];FB.saveTour(d.v,{keyV:(t&&t.keyV||1)+1}).catch(fail)},
+  pagEdit:()=>{ui.pagEdit=true;ui.pagSel=new Set(pagadoresFijos());render()},
+  pagCancel:()=>{ui.pagEdit=false;ui.pagSel=null;render()},
+  pagLater:()=>{ui.cfgLater=true;ui.pagSel=null;render()},
+  pagSave:()=>{const payers=[...(ui.pagSel||new Set(pagadoresFijos()))];if(!payers.length)return;ui.pagEdit=false;ui.pagSel=null;Store.upsert('regalos','_cfg',{payers})},
+  cumNew:()=>{ui.cumForm={pid:'',date:'',monto:'',extra:[]};render()},
+  cumCancel:()=>{ui.cumForm=null;render()},
+  cumEdit:d=>{const r=S.regalos[d.rid];ui.cumForm={rid:d.rid,pid:r.pid,date:r.date,monto:r.monto||'',extra:r.extra||[]};render();scrollTo(0,0)},
+  cumSave:async()=>{
+    const f=ui.cumForm;if(!f||!f.pid||!f.date)return;
+    const rid=f.rid||(f.pid+'_'+f.date.slice(0,4)),pagan=[...new Set([...pagadoresFijos(),...f.extra])].filter(id=>id!==f.pid);
+    const monto=+f.monto||0,cu=pagan.length?Math.round(monto/pagan.length):0,alias=mpAlias();
+    await Store.upsert('regalos',rid,{pid:f.pid,year:+f.date.slice(0,4),date:f.date,monto,extra:f.extra});
+    // cada pagador queda anotado con su parte; al que ya no paga se lo saca
+    for(const id of pagan){const v=S.regpart[rid+'__'+id]||{};await rpSave(rid,id,{in:true,resp:true,date:f.date,amt:cu,alias:v.alias||alias})}
+    for(const [id,v] of Object.entries(partsOf(rid)))if(v.in&&!pagan.includes(id))await rpSave(rid,id,{in:false});
+    ui.cumForm=null;ui.regOpen=rid;render();
+  },
+  cumDel:async d=>{if(ui.armed!=='cumDel-'+d.rid){arm('cumDel-'+d.rid);return}ui.armed=null;
+    for(const id of Object.keys(partsOf(d.rid)))await Store.del('regpart',d.rid+'__'+id);
+    await Store.del('regalos',d.rid);ui.regOpen=null;render()},
   regOpen:d=>{ui.regOpen=ui.regOpen===d.rid?null:d.rid;render()},
   regPaid:d=>{const v=partsOf(d.rid)[d.pid]||{};rpSave(d.rid,d.pid,{paid:!v.paid})},
   regSplit:d=>{const r=S.regalos[d.rid]||{},ps=partsOf(d.rid),inn=Object.keys(ps).filter(k=>ps[k].in);if(!r.monto||!inn.length)return;
@@ -2478,6 +2506,13 @@ const CHG={
   nd:el=>{ui[el.dataset.k]=el.value;render()},
   time:el=>{const [gid,g]=currentGame();if(canFinish(g))return;Store.update('games',gid,{time:el.value})},
   tourPl:el=>{FB.setInTour(el.dataset.pid,el.dataset.tid,el.checked).catch(fail)},
+  pagSel:el=>{const s2=ui.pagSel||new Set(pagadoresFijos());el.checked?s2.add(el.dataset.pid):s2.delete(el.dataset.pid);ui.pagSel=s2;render()},
+  cumF:el=>{const f=ui.cumForm;if(!f)return;const k=el.dataset.k;
+    if(k==='monto'){const v=digits(el.value);f.monto=v===''?'':+v}else f[k]=el.value;
+    // al elegir el cumpleañero, la fecha sale de su cumple si la tiene cargada
+    if(k==='pid'&&!f.date&&S.players[f.pid]?.bday)f.date=ymd(nextBday(S.players[f.pid].bday).date);
+    if(k==='pid')f.extra=f.extra.filter(id=>id!==f.pid);render()},
+  cumX:el=>{const f=ui.cumForm;if(!f)return;f.extra=el.checked?[...new Set([...f.extra,el.dataset.pid])]:f.extra.filter(id=>id!==el.dataset.pid);render()},
   regMonto:el=>{const v=digits(el.value);regSave(el.dataset.rid,{monto:v===''?'':+v})},
   regAmt:el=>{const v=digits(el.value);rpSave(el.dataset.rid,el.dataset.pid,{amt:v===''?'':+v,alias:mpAlias()})},
   regAlias:el=>{const a=el.value.trim();Store.upsert('regalos','_mp',{alias:a});
