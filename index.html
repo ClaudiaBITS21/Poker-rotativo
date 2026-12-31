@@ -395,7 +395,7 @@ table:not(.mas) .x{display:none}
 .giftlist{display:flex;flex-direction:column}.giftrow{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.giftrow:first-child{border-top:0}.giftrow .gw{display:flex;align-items:center;gap:10px;min-width:0}.giftrow.bd{flex-wrap:nowrap}.giftrow.bd .gw{flex:1}.giftrow.bd .row{flex-wrap:nowrap}
 a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .ufseg{display:flex;flex-wrap:wrap;gap:6px}.ufseg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500;min-height:32px}.ufseg button[aria-pressed="true"]{background:var(--felt-2);border-color:var(--felt-2);color:#FBEBD2}.ufseg button[aria-pressed="true"] .muted{color:#E8C9B8}
-.giftbar{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border:1px solid rgba(222,173,110,.3);border-radius:12px;background:rgba(0,0,0,.14);color:var(--on-felt-mut);font-size:13px}.giftbar b{color:var(--on-felt)}.giftbar .gpend{color:#FFC9B8}.giftbar .grow{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}.giftbar .gact{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.giftbar .btn.mini{background:transparent;color:var(--on-felt);border-color:rgba(222,173,110,.5)}
+.giftbar{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border:1px solid rgba(222,173,110,.3);border-radius:12px;background:rgba(0,0,0,.14);color:var(--on-felt-mut);font-size:13px}.giftbar b{color:var(--on-felt)}.giftbar .gpend{color:#FFC9B8}.giftbar .grow{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}.giftbar .gact{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.giftrem{flex-direction:row;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;font-size:14px;cursor:pointer}.giftrem span:first-of-type{flex:1}.giftrem .gver{color:var(--on-felt);font-weight:600}.giftbar .btn.mini{background:transparent;color:var(--on-felt);border-color:rgba(222,173,110,.5)}
 .herobar{align-self:center;border:1px solid rgba(222,173,110,.35);background:rgba(0,0,0,.18);color:var(--on-felt-mut);border-radius:999px;padding:6px 16px;font-size:13px;font-weight:500;cursor:pointer}.herobar:hover{color:var(--on-felt)}.herobar span{color:var(--gold)}
 .hero .herohide{position:absolute;left:1.5%;bottom:1.5%;border:0;background:transparent;color:#FFF6EC;font-size:12px;opacity:.75;padding:6px;cursor:pointer;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}.hero .herohide:hover{opacity:1}
 .modal{position:fixed;inset:0;z-index:60;background:rgba(5,15,10,.6);display:grid;place-items:center;padding:16px;overflow:auto}
@@ -951,36 +951,12 @@ function misRegalos(){
   return Object.values(S.regpart).filter(x=>x.pid===m&&x.in).map(x=>{
     const i=x.rid.lastIndexOf('_'),cid=x.rid.slice(0,i),p=S.players[cid]||ui.allPlayers?.[cid];if(!p||!(x.date||p.bday))return null;
     const [mm,dd]=p.bday?p.bday.split('-').map(Number):[1,1],d=x.date?parseYmd(x.date):new Date(+x.rid.slice(i+1),mm-1,dd);
-    const diff=Math.round((d-parseYmd(today()))/864e5);if(diff<-30||diff>GIFT_DAYS)return null;
+    const diff=Math.round((d-parseYmd(today()))/864e5),debe=x.amt&&!x.paid;if(!debe&&(diff<-30||diff>60))return null;
     return {x,p,d,diff};
   }).filter(Boolean).sort((a,b)=>a.d-b.d);
 }
 const aliasBox=a=>a?`<div class="alias"><span class="small muted">Alias de Mercado Pago</span><b>${esc(a)}</b><button class="btn" data-act="copyAlias" data-v="${esc(a)}">${ui.copied===a?'Copiado ✓':'Copiar'}</button></div>`:'';
-// Ya se definió cuánto pone y todavía no dijo cómo paga
-function renderPay(w){
-  const list=misRegalos().filter(({x})=>x.amt&&!x.paid&&!x.pay&&!snoozed('pay.'+x.rid));if(!list.length)return false;
-  const rids=list.map(({x})=>x.rid).join(',');
-  const botones=x=>`<button class="btn pri" data-act="giftPay" data-v="mp" data-rid="${x.rid}">Ya pagué por MP</button>
-      <button class="btn" data-act="giftPay" data-v="partido" data-rid="${x.rid}">Pago en el partido</button>`;
-  const alias=[...new Set(list.map(({x})=>x.alias||''))];
-  w.innerHTML=`<div class="modal"><section class="card" data-suit="♥" role="dialog" aria-modal="true" aria-label="Pago de regalos">
-    ${list.length===1
-      ?`<h2>🎁 Regalo para ${esc(list[0].p.name)}</h2>
-    <p style="margin:0">Ya se definió el regalo: te toca poner <b style="font-size:20px">${money(list[0].x.amt)}</b>.</p>
-    ${aliasBox(list[0].x.alias)}
-    <div class="row" style="gap:8px;margin-top:12px">${botones(list[0].x)}`
-      :`<h2>🎁 Regalos para pagar</h2>
-    <p style="margin:0">Ya se definieron ${list.length} regalos. Total: <b>${money(list.reduce((a,{x})=>a+(+x.amt||0),0))}</b>.</p>
-    ${alias.length===1?aliasBox(alias[0]):''}
-    <div class="giftlist">${list.map(({x,p,d})=>`<div class="giftrow"><div class="gw">${avatar(x.rid.slice(0,x.rid.lastIndexOf('_')),36)}<div><b>${esc(p.name)}</b> · <b>${money(x.amt)}</b><div class="small muted">cumple ${d.getDate()} ${MESES[d.getMonth()]}${alias.length>1&&x.alias?' · MP: '+esc(x.alias):''}</div></div></div>
-      <div class="row" style="gap:6px">${botones(x)}</div></div>`).join('')}</div>
-    <div class="row" style="gap:8px;margin-top:4px">`}
-      <button class="btn" style="color:var(--muted)" data-act="giftPayLater" data-rid="${rids}">Después</button>
-    </div></section></div>`;
-  return true;
-}
 function renderGift(w){
-  if(renderPay(w))return true;
   // La primera vez que entra Coco: elegir los pagadores fijos de los cumpleaños
   if(me()===COCO&&puedeCumples()&&(!isFB()||ui.rgReady)&&!S.regalos._cfg?.payers&&!ui.cfgLater){w.innerHTML=`<div class="modal"><section class="card" data-suit="♥" role="dialog" aria-modal="true" aria-label="Pagadores de los cumpleaños">${vPagadores(true)}</section></div>`;return true}
   return false;
@@ -988,7 +964,7 @@ function renderGift(w){
 // Elegir los pagadores fijos (pantalla inicial de Coco y "Cambiar" en 🎂)
 function vPagadores(inicial){
   const sel=ui.pagSel||new Set(pagadoresFijos()),act=sortedPlayers().filter(([,p])=>p.active!==false);
-  return `<h2>${inicial?'Definí los 12 pagadores del cumpleaños':'Pagadores fijos'}</h2>
+  return `<h2>${inicial?'Definí los 12 fijos de los cumpleaños':'Pagadores fijos'}</h2>
     <p style="margin:0">Elegí quiénes ponen siempre para los cumpleaños. Quedan fijos para todos los que crees; en cada uno podés sumar a otros.</p>
     <div class="paglist">${act.map(([id,p])=>`<label class="chk"><input type="checkbox" data-chg="pagSel" data-pid="${id}" ${sel.has(id)?'checked':''}>${avatar(id,22)}<span>${esc(p.name)}</span></label>`).join('')}</div>
     <div class="row" style="gap:8px;align-items:center"><button class="btn pri" data-act="pagSave" ${sel.size?'':'disabled'}>Guardar</button>
@@ -997,11 +973,9 @@ function vPagadores(inicial){
 }
 // Tarjeta en Inicio con los regalos en los que estás anotado y cuánto te toca
 function vMisRegalos(){
-  // franja discreta: lo de los regalos es secundario
-  const items=misRegalos();if(!items.length)return '';
-  const estado=x=>x.paid?'pagado ✓':x.pay==='mp'?'avisaste que pagaste por MP':x.pay==='partido'?'pagás en el partido':'<b class="gpend">pendiente</b>';
-  return `<section class="giftbar">${items.map(({x,p,d})=>`<div class="grow"><span>🎁 <b>${esc(p.name)}</b> · ${d.getDate()} ${MESES[d.getMonth()]} · ${x.amt?`te toca <b>${money(x.amt)}</b>, ${estado(x)}`:'anotado, falta definir el monto'}</span>
-    ${x.amt&&!x.paid&&x.pay!=='mp'?`<span class="gact">${x.alias?`MP: <b>${esc(x.alias)}</b> <button class="btn mini" data-act="copyAlias" data-v="${esc(x.alias)}">${ui.copied===x.alias?'Copiado ✓':'Copiar'}</button>`:''}<button class="btn mini" data-act="giftPay" data-v="mp" data-rid="${x.rid}">Ya pagué por MP</button></span>`:''}</div>`).join('')}</section>`;
+  const debe=misRegalos().filter(({x})=>x.amt&&!x.paid&&x.pay!=='mp');if(!debe.length)return '';
+  const tot=debe.reduce((a,{x})=>a+(+x.amt||0),0);
+  return `<button class="giftbar giftrem" data-act="tab" data-tab="cumples">🎁 <span>Todavía debés <b>${money(tot)}</b> ${debe.length===1?`del regalo de <b>${esc(debe[0].p.name)}</b>`:`de ${debe.length} regalos`}</span><span class="gver">Ver ›</span></button>`;
 }
 
 /* ---------- torneo (nombre, lugar y tipos de partida configurables por la dueña) ---------- */
@@ -1167,7 +1141,7 @@ function render(){
   // preserva foco y cursor si alguien escribe mientras llega un cambio
   const a=document.activeElement,keep=a&&a.id&&(a.tagName==='INPUT'||a.tagName==='SELECT')?{id:a.id,v:a.value,s:a.selectionStart,e:a.selectionEnd}:null;
   if(soloVie()){if(ui.tab==='stats')ui.tab='inicio';ui.newType='vie'}
-  if(ui.tab==='cumples'&&!puedeCumples())ui.tab='inicio';
+  if(ui.tab==='cumples'&&!puedeCumples()&&!me())ui.tab='inicio';
   $('#tname').textContent=ADMIN_HOME?'Administración':tourName();
   const gated=isFB()&&ui.gate!=='ok';
   if(ADMIN_HOME&&isOwner())ui.tab='admin';
@@ -1175,7 +1149,7 @@ function render(){
   // si la mesa ya abrió (1 hora antes) y estás anotado, la app te lleva directo a esa partida (una vez por partida)
   if(ui.tab==='inicio'&&ui.loaded&&!ADMIN_HOME&&me()){const v=vigente(),st=v&&v[1].parts?.[me()]?.st;
     if(v&&ui.autoGo!==v[0]&&(st==='juega'||st==='come')){ui.autoGo=v[0];ui.gameId=v[0];ui.tab='partida';scrollTo(0,0)}}
-  $('#tabs').innerHTML=gated||ADMIN_HOME?'':[['inicio','Partidos'],['partida','Partida'],['jugadores','Jugadores'],...(soloVie()?[]:[['stats','Tabla']]),...(puedeCumples()?[['cumples','🎂']]:[]),...(isOwner()?[['admin','⚙️']]:[])]
+  $('#tabs').innerHTML=gated||ADMIN_HOME?'':[['inicio','Partidos'],['partida','Partida'],['jugadores','Jugadores'],...(soloVie()?[]:[['stats','Tabla']]),...(puedeCumples()||me()?[['cumples','🎂']]:[]),...(isOwner()?[['admin','⚙️']]:[])]
     .map(([k,l])=>`<button data-act="tab" data-tab="${k}" aria-current="${ui.tab===k}">${l}</button>`).join('');
   const m=me();
   $('#me').innerHTML=!ui.loaded||gated||ADMIN_HOME?'':m?`<button class="mebtn" data-act="avOpen" data-pid="${m}">${avatar(m,30)}<span>${esc(pname(m))}</span></button>`
@@ -1831,7 +1805,7 @@ function vStats(){
 
 // Solapa Cumpleaños (solo Firu y Coco): próximos cumples y el regalo de cada uno
 function vCumples(){
-  if(!puedeCumples())return `<section class="card"><p class="empty">Esta solapa es solo para quien organiza los regalos.</p></section>`;
+  if(!puedeCumples())return vCumplesJug();
   const fijos=pagadoresFijos(),act=sortedPlayers().filter(([,p])=>p.active!==false);
   const lista=Object.entries(S.regalos).filter(([id,r])=>!id.startsWith('_')&&r.date)
     .map(([rid,r])=>({rid,r,d:parseYmd(r.date)})).sort((a,b)=>{const t=parseYmd(today()),fa=a.d<t,fb=b.d<t;return fa-fb||(fa?b.d-a.d:a.d-b.d)});
@@ -1843,7 +1817,8 @@ function vCumples(){
     const cuando=dias===0?'¡hoy!':dias===1?'mañana':dias>0?`en ${dias} días`:'ya pasó';
     return `<div class="cumple"><button class="cumhead" data-act="regOpen" data-rid="${rid}">${avatar(cid,40)}<span><b>${esc(pname(cid))}</b><span class="small muted" style="display:block">🎂 ${d.getDate()} ${MESES[d.getMonth()]} · ${cuando}</span>
       <span class="small" style="display:block">${r.monto?`${money(r.monto)} · ${pg.length} pagan ${pg.length?money(r.monto/pg.length)+' c/u':''} · pagado ${money(pagado)}${pagado<r.monto?' · falta '+money(r.monto-pagado):' ✓'}`:'Sin monto'}</span></span><span class="small muted">${open?'Cerrar':'Ver ›'}</span></button>
-      ${open?`<div class="reglist">${pg.map(([id,v])=>`<div class="regrow"><span class="chk">${avatar(id,22)}<span>${esc(pname(id))}${v.pay&&!v.paid?` <i class="resp pay">${v.pay==='mp'?'pagó por MP':'paga en el partido'}</i>`:''}</span></span><span class="num">${money(v.amt)}</span>
+      ${open?`<div class="fields"><label><span class="label">Monto total del regalo</span><input type="text" inputmode="numeric" class="money" id="cm-${rid}" data-chg="cumMonto" data-rid="${rid}" value="${moneyIn(r.monto)}" placeholder="$ 0 · cargalo cuando lo sepas"></label></div>
+        <div class="reglist">${pg.map(([id,v])=>`<div class="regrow"><span class="chk">${avatar(id,22)}<span>${esc(pname(id))}${v.pay&&!v.paid?` <i class="resp pay">${v.pay==='mp'?'pagó por MP':'paga en el partido'}</i>`:''}</span></span><span class="num">${money(v.amt)}</span>
         <button class="btn ${v.paid?'paid':''}" data-act="regPaid" data-rid="${rid}" data-pid="${id}" aria-pressed="${!!v.paid}">${v.paid?'Pagó ✓':'Debe'}</button></div>`).join('')}</div>
         <div class="row" style="gap:8px"><button class="btn" data-act="cumEdit" data-rid="${rid}">Editar</button><button class="btn danger ${ui.armed==='cumDel-'+rid?'armed':''}" data-act="cumDel" data-rid="${rid}">${ui.armed==='cumDel-'+rid?'¿Borrar? Tocá de nuevo':'Borrar'}</button></div>`:''}
     </div>`;
@@ -1852,9 +1827,26 @@ function vCumples(){
     ${ui.cumForm?vCumForm():''}
     ${pag}
     <div class="fields"><label><span class="label">Alias de Mercado Pago para los regalos</span><input type="text" id="rg-alias" data-chg="regAlias" value="${esc(mpAlias())}" placeholder="ej. coco.regalos.mp" autocapitalize="none" autocomplete="off" spellcheck="false"></label></div>
-    <p class="small muted" style="margin:0">A cada pagador le aparece un aviso con lo que le toca, este alias y dos opciones: "Ya pagué por MP" o "Pago en el partido".</p>
+    <p class="small muted" style="margin:0">Cuando cargás el monto, a cada pagador le aparece en la pantalla principal cuánto debe; en su solapa 🎂 ve este alias y avisa si pagó por MP o paga en el partido. Vos marcás "Pagó" cuando te llega.</p>
     ${lista.length?`<div class="cumples">${lista.map(card).join('')}</div>`:'<p class="empty">Todavía no creaste ningún cumpleaños.</p>'}
   </section>`;
+}
+// Solapa 🎂 para los jugadores: próximos cumpleaños y, si ya hay monto, cuánto debe cada uno
+function vCumplesJug(){
+  const m=me(),hoy=parseYmd(today()),mis=misRegalos(),porC={};
+  mis.forEach(r=>{porC[r.x.rid.slice(0,r.x.rid.lastIndexOf('_'))]=r});
+  const items=Object.entries(S.players).filter(([id,p])=>p.bday&&p.active!==false&&!porC[id]).map(([id,p])=>{const n=nextBday(p.bday);return n.days<=60?{cid:id,p,d:n.date,diff:n.days}:null}).filter(Boolean)
+    .concat(mis.map(r=>({...r,cid:r.x.rid.slice(0,r.x.rid.lastIndexOf('_'))}))).sort((a,b)=>a.d-b.d);
+  const cuando=n=>n===0?'¡hoy!':n===1?'mañana':n>0?`en ${n} días`:'ya pasó';
+  const row=({cid,p,d,diff,x})=>{
+    const est=!x?'':cid===m?'':!x.amt?'<span class="small muted">Monto a definir</span>'
+      :x.paid?`<span class="small">Pusiste <b>${money(x.amt)}</b> · pagado ✓</span>`
+      :`<span>Debés <b style="font-size:18px">${money(x.amt)}</b>${x.pay==='mp'?' · <span class="small muted">avisaste que pagaste por MP</span>':x.pay==='partido'?' · <span class="small muted">pagás en el partido</span>':''}</span>`;
+    const pagar=x&&x.amt&&!x.paid&&x.pay!=='mp'?`${aliasBox(x.alias)}<div class="row" style="gap:8px"><button class="btn pri" data-act="giftPay" data-v="mp" data-rid="${x.rid}">Ya pagué por MP</button>${x.pay==='partido'?'':`<button class="btn" data-act="giftPay" data-v="partido" data-rid="${x.rid}">Pago en el partido</button>`}</div>`:'';
+    return `<div class="cumple" style="padding:10px 12px;display:flex;flex-direction:column;gap:8px"><div class="row" style="gap:10px;align-items:center">${avatar(cid,40)}<span style="flex:1"><b>${esc(p.name)}</b><span class="small muted" style="display:block">🎂 ${d.getDate()} ${MESES[d.getMonth()]} · ${cuando(diff)}</span></span></div>${est?`<div>${est}</div>`:''}${pagar}</div>`;
+  };
+  return `<section class="card" data-suit="♥"><h2>Próximos cumpleaños</h2>
+    ${items.length?`<div class="cumples">${items.map(row).join('')}</div>`:'<p class="empty">No hay cumpleaños en los próximos dos meses.</p>'}</section>`;
 }
 // Formulario de cumpleaños (nuevo o editar): cumpleañero, fecha, adicionales y monto total
 function vCumForm(){
@@ -1865,7 +1857,7 @@ function vCumForm(){
     <div class="fields">
       <label><span class="label">Cumpleañero</span><select id="cf-pid" data-chg="cumF" data-k="pid" ${f.rid?'disabled':''}><option value="">—</option>${act.map(([id,p])=>`<option value="${id}" ${f.pid===id?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
       <label><span class="label">Fecha del cumpleaños</span><input type="date" id="cf-date" data-chg="cumF" data-k="date" value="${esc(f.date||'')}"></label>
-      <label><span class="label">Monto total del regalo</span><input type="text" inputmode="numeric" class="money" id="cf-monto" data-chg="cumF" data-k="monto" value="${moneyIn(f.monto)}" placeholder="$ 0"></label>
+      <label><span class="label">Monto total del regalo (si no lo sabés, cargalo después)</span><input type="text" inputmode="numeric" class="money" id="cf-monto" data-chg="cumF" data-k="monto" value="${moneyIn(f.monto)}" placeholder="$ 0"></label>
     </div>
     <div><div class="label">Pagadores adicionales (además de los ${fijos.length} fijos)</div>
       <div class="paglist">${act.filter(([id])=>!fijos.includes(id)&&id!==f.pid).map(([id,p])=>`<label class="chk"><input type="checkbox" data-chg="cumX" data-pid="${id}" ${f.extra.includes(id)?'checked':''}>${avatar(id,22)}<span>${esc(p.name)}</span></label>`).join('')||'<span class="small muted">Todos los jugadores ya son pagadores fijos.</span>'}</div></div>
@@ -2506,6 +2498,9 @@ const CHG={
   nd:el=>{ui[el.dataset.k]=el.value;render()},
   time:el=>{const [gid,g]=currentGame();if(canFinish(g))return;Store.update('games',gid,{time:el.value})},
   tourPl:el=>{FB.setInTour(el.dataset.pid,el.dataset.tid,el.checked).catch(fail)},
+  cumMonto:async el=>{const rid=el.dataset.rid,r=S.regalos[rid];if(!r)return;const v=digits(el.value),monto=v===''?0:+v;
+    const pg=Object.entries(partsOf(rid)).filter(([,x])=>x.in),cu=pg.length?Math.round(monto/pg.length):0;
+    await Store.update('regalos',rid,{monto});for(const [id] of pg)await rpSave(rid,id,{amt:cu});render()},
   pagSel:el=>{const s2=ui.pagSel||new Set(pagadoresFijos());el.checked?s2.add(el.dataset.pid):s2.delete(el.dataset.pid);ui.pagSel=s2;render()},
   cumF:el=>{const f=ui.cumForm;if(!f)return;const k=el.dataset.k;
     if(k==='monto'){const v=digits(el.value);f.monto=v===''?'':+v}else f[k]=el.value;
