@@ -879,7 +879,7 @@ const ptag=id=>{const p=S.players[id]||{},c=handCards(p.hand),t=p.hand&&!c?p.han
   return (c?' '+c:'')+(t?` <span class="ptxt">${esc(t)}</span>`:'')+(f?` <span class="ptxt">${f}</span>`:'')};
 const sortedPlayers=()=>Object.entries(S.players).sort((a,b)=>a[1].name.localeCompare(b[1].name,'es'));
 // Por puntaje (el de la tabla general: puntos, después 1º puestos, partidas jugadas y nombre)
-function rankedPlayers(){const pos=Object.fromEntries(stats('all').rows.map((r,i)=>[r.id,i]));return Object.entries(S.players).sort((a,b)=>(pos[a[0]]??1e9)-(pos[b[0]]??1e9)||a[1].name.localeCompare(b[1].name,'es'))}
+function rankedPlayers(){const pos=Object.fromEntries(stats('all',false,null,'todo').rows.map((r,i)=>[r.id,i]));return Object.entries(S.players).sort((a,b)=>(pos[a[0]]??1e9)-(pos[b[0]]??1e9)||a[1].name.localeCompare(b[1].name,'es'))}
 function nextDow(dow){const d=new Date();d.setDate(d.getDate()+(dow-d.getDay()+7)%7);return ymd(d)}
 const me=()=>{const id=isFB()?ui.session:ui.me;return id&&S.players[id]?id:null};
 const lock=id=>isFB()&&ui.pinflags&&ui.pinflags.has(id)?' 🔒':'';
@@ -1100,8 +1100,13 @@ function ladder(g,ts){
     return h;
   }).join('');
 }
-function stats(type,noPrev,skip){
-  const games=Object.entries(S.games).filter(([id,g])=>id!==skip&&g.status==='closed'&&(type==='all'||g.type===type)).map(([,g])=>g);
+// Cada año es un torneo nuevo: la tabla cuenta solo las partidas de la temporada elegida ('todo' = histórico)
+const PREV_SEASON='2026'; // la liga anterior (puntos de antes de la app) es parte de 2026
+const curSeason=()=>today().slice(0,4);
+const season=()=>ui.season||curSeason();
+function seasons(){const y=new Set([curSeason()]);Object.values(S.games).forEach(g=>{if(g.status==='closed'&&g.date)y.add(g.date.slice(0,4))});return [...y].sort().reverse()}
+function stats(type,noPrev,skip,yr=season()){
+  const games=Object.entries(S.games).filter(([id,g])=>id!==skip&&g.status==='closed'&&(type==='all'||g.type===type)&&(yr==='todo'||(g.date||'').startsWith(yr))).map(([,g])=>g);
   const out={};
   for(const [id,p] of Object.entries(S.players)) out[id]={id,name:p.name,since:p.since||'',active:p.active!==false,ceb:0,pj:0,eligible:0,p1:0,p2:0,p3:0,pts:0,rb:0,won:0,ate:0};
   for(const g of games){
@@ -1117,7 +1122,7 @@ function stats(type,noPrev,skip){
     ['p1','p2','p3'].forEach((k,i)=>{const id=res[k];if(id&&out[id]&&t.pts[i]!=null){out[id][k]++;out[id].pts+=t.pts[i];out[id].won+=c.prizes[i]||0;}});
   }
   // Puntos y partidas ganadas de la liga anterior (solo cuentan en "Todos")
-  if(type==='all'&&!noPrev) for(const [id,p] of Object.entries(S.players)){const pv=prevOf(p);if(pv&&out[id]){out[id].pts+=pv.pts||0;out[id].p1+=pv.won||0;out[id].prev=true}}
+  if(type==='all'&&!noPrev&&(yr==='todo'||yr===PREV_SEASON)) for(const [id,p] of Object.entries(S.players)){const pv=prevOf(p);if(pv&&out[id]){out[id].pts+=pv.pts||0;out[id].p1+=pv.won||0;out[id].prev=true}}
   return {games:games.length,rows:Object.values(out).sort((a,b)=>b.pts-a.pts||b.p1-a.p1||b.pj-a.pj||a.name.localeCompare(b.name,'es'))};
 }
 
@@ -1662,7 +1667,7 @@ function vAdmin(){
   </section>`;
 }
 function vJugadores(){
-  const st=stats('all'),by=Object.fromEntries(st.rows.map(r=>[r.id,r]));
+  const st=stats('all',false,null,'todo'),by=Object.fromEntries(st.rows.map(r=>[r.id,r]));
   const list=rankedPlayers(),m=me();
   return vAdmin()+`<section class="card r" data-suit="♥">
     <h2>Jugadores</h2>
@@ -1694,7 +1699,7 @@ const CAM_SVG='<svg viewBox="0 0 32 26" width="20" height="16" fill="none" strok
 // Imagen de la tabla para compartir: quién ganó la última partida y cómo queda la tabla (con lo que sumó cada uno esa noche)
 async function tablaPng(){
   const type=ui.statsType||'all',st=stats(type);
-  const last=Object.entries(S.games).filter(([,g])=>g.status==='closed'&&(type==='all'||g.type===type)&&(g.result||{}).p1)
+  const yr=season(),last=Object.entries(S.games).filter(([,g])=>g.status==='closed'&&(type==='all'||g.type===type)&&(g.result||{}).p1&&(yr==='todo'||(g.date||'').startsWith(yr)))
     .sort((a,b)=>(b[1].date||'').localeCompare(a[1].date||'')||(b[1].closedAt||0)-(a[1].closedAt||0))[0];
   const rows=st.rows.filter(r=>r.pts>0);
   // puesto que tenía cada uno antes de la última partida (para marcar ▲ a los que subieron)
@@ -1711,7 +1716,7 @@ async function tablaPng(){
   // título
   x.textBaseline='alphabetic';x.textAlign='center';
   x.fillStyle=V('--gold');x.font=`600 26px ${NUM}`;x.fillText(('Torneo '+tourName()).toUpperCase().split('').join(String.fromCharCode(8202)),W/2,110);
-  x.fillStyle='#FFF6EC';x.font=`800 64px ${SER}`;x.fillText('Tabla de posiciones',W/2,185);
+  x.fillStyle='#FFF6EC';x.font=`800 64px ${SER}`;x.fillText('Tabla de posiciones'+(yr==='todo'?'':' '+yr),W/2,185);
   x.fillStyle='#F2CFC5';x.font=`400 26px ${BOD}`;x.fillText((type==='all'?'Todas las partidas':T(type).name)+' · '+st.games+' partidas jugadas',W/2,228);
   let y=head;
   // ganador de la última partida
@@ -1761,6 +1766,10 @@ function vStats(){
   // "Por partido jugado": rendimiento sobre las veces que cada uno fue (sin la liga anterior, que no tiene partidas)
   const per=ui.statsMode==='pj',st=stats(ui.statsType,per);
   const tabs=[['all','Todos'],...(typeKeys().length>1?typeKeys().map(k=>[k,T(k).name]):[])].map(([k,l])=>`<button data-act="statsType" data-v="${k}" aria-current="${ui.statsType===k}">${l}</button>`).join('');
+  const yrs=seasons(),yr=season();
+  const yrTabs=[...yrs.map(y=>[y,y]),['todo','Histórico']].map(([k,l])=>`<button data-act="season" data-v="${k}" aria-current="${yr===k}">${l}</button>`).join('');
+  // quién ganó el año anterior (se ve al mirar la temporada en curso)
+  const py=String(+yr-1),campeon=yr!=='todo'&&yrs.includes(py)?stats('all',false,null,py).rows.find(r=>r.pts>0):null;
   const modes=[['total','Total'],['pj','Por partido jugado']].map(([k,l])=>`<button data-act="statsMode" data-v="${k}" aria-current="${(ui.statsMode||'total')===k}">${l}</button>`).join('');
   const dec=n=>n.toLocaleString('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
   const pctOf=(a,b)=>b?Math.round(a/b*100)+'%':'—';
@@ -1791,14 +1800,16 @@ function vStats(){
   }
   const m=me();
   return `<section class="card" data-suit="♣">
-    <div class="row spread"><h2>Tabla</h2>${st.games?`<button class="btn mini" data-act="snapTabla" title="Copiar una imagen de la tabla para compartir">${ui.snapTab?'Copiada ✓':CAM_SVG+' Imagen'}</button>`:''}</div>
+    <div class="row spread"><h2>Tabla${season()==='todo'?' histórica':' '+season()}</h2>${st.games?`<button class="btn mini" data-act="snapTabla" title="Copiar una imagen de la tabla para compartir">${ui.snapTab?'Copiada ✓':CAM_SVG+' Imagen'}</button>`:''}</div>
+    <div class="gamepick">${yrTabs}</div>
+    ${campeon?`<button class="giftbar giftrem" style="background:var(--gold-soft);color:var(--ink);border-color:var(--gold)" data-act="season" data-v="${py}">🏆 <span>Campeón ${py}: <b style="color:var(--ink)">${esc(campeon.name)}</b> · ${campeon.pts} pts</span><span class="gver" style="color:var(--ink)">Ver ${py} ›</span></button>`:''}
     <div class="gamepick">${tabs}</div>
     <div class="gamepick">${modes}</div>
     ${top.length?podium(top.map((r,i)=>({id:r.id,top:`${i+1}º`,val:per?dec(r.avg):r.pts+' pts',sub:per?'pts/PJ · '+r.pj+' PJ':r.pj+' PJ'}))):''}
     ${rows.length?`<div class="tw"><table class="num ${ui.tabMas?'mas':''}">
       <thead><tr>${head}</tr></thead>
       <tbody>${rows.map((r,i)=>`<tr${r.id===m?' style="background:var(--gold-soft)"':''}><td>${i+1}</td><td>${esc(r.name)}</td>${row(r)}</tr>`).join('')}</tbody>
-    </table></div><button class="btn mini" data-act="tabMas" style="align-self:flex-start">${ui.tabMas?'Ver menos ▴':'Ver más columnas ▾'}</button>`:`<p class="empty">${per?'Todavía nadie jugó una partida cerrada.':'Todavía no hay partidas cerradas.'}</p>`}
+    </table></div><button class="btn mini" data-act="tabMas" style="align-self:flex-start">${ui.tabMas?'Ver menos ▴':'Ver más columnas ▾'}</button>`:`<p class="empty">${yr===curSeason()&&yrs.length>1?`Arranca el torneo ${yr}: la tabla está en cero hasta que se cierre la primera partida.`:per?'Todavía nadie jugó una partida cerrada.':'Todavía no hay partidas cerradas.'}</p>`}
   </section>`;
 }
 
@@ -2400,6 +2411,7 @@ const ACT={
     Store.update('games',gid,{tables:Object.fromEntries(MKEYS.map((k,i)=>[k,M[i]||[]])),btn:Object.fromEntries(MKEYS.map((k,i)=>[k,pick(M[i])]))});
   },
   statsType:d=>{ui.statsType=d.v;render()},
+  season:d=>{ui.season=d.v===curSeason()?null:d.v;render()},
   editCancel:()=>{clearDrafts(document.querySelector('form[data-form="rename"]'));ui.editing=null;render()},
   addPToggle:()=>{ui.addingP=!ui.addingP;render();if(ui.addingP)setTimeout(()=>{const i=$('#npg-name');i&&i.focus()})},
   heroToggle:()=>{ui.heroOpen=!ui.heroOpen;try{localStorage.setItem('poker.hero',ui.heroOpen?'1':'0')}catch{}render()},
